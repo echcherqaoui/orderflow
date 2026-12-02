@@ -71,11 +71,17 @@ public class MockPaymentIntentStore {
         return new TransitionResult(result, applied.get());
     }
 
-    public void remove(@lombok.NonNull String paymentIntentId) {
-        MockPaymentIntent removed = intentsByPaymentIntentId.remove(paymentIntentId);
+    public MockPaymentIntent cancel(@lombok.NonNull String paymentIntentId) {
+        BiFunction<String, MockPaymentIntent, MockPaymentIntent> applyCancel = (id, current) -> {
+            if (current.status() != REQUIRES_PAYMENT_METHOD)
+                throw new IllegalStateException("payment_intent_unexpected_state: " + current.status().getValue());
 
-        if (removed != null && removed.idempotencyKey() != null)
-            intentsByIdempotencyKey.remove(removed.idempotencyKey());
+            MockPaymentIntent canceled = current.withCanceled();
+            intentsByIdempotencyKey.put(canceled.idempotencyKey(), canceled);
+            return canceled;
+        };
+
+        return intentsByPaymentIntentId.computeIfPresent(paymentIntentId, applyCancel);
     }
 
     public MockPaymentIntent refund(@lombok.NonNull String paymentIntentId) {

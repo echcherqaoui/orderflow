@@ -21,11 +21,11 @@ import static com.echcherqaoui.orderflow.payment.mockstripe.model.MockPaymentInt
 import static com.echcherqaoui.orderflow.payment.mockstripe.model.MockPaymentIntentStatus.REQUIRES_PAYMENT_METHOD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
 class MockPaymentGatewayTest {
@@ -90,20 +90,26 @@ class MockPaymentGatewayTest {
     class CancelIntent {
 
         @Test
-        @DisplayName("delegates cancellation to intent store remove when ID is valid")
-        void cancelIntent_validId_delegatesToStoreRemove() {
-            mockPaymentGateway.cancelIntent(paymentIntentId);
+        @DisplayName("delegates cancellation to intent store cancel when ID is valid")
+        void cancelIntent_validId_delegatesToStoreCancel() {
+            MockPaymentIntent canceledIntent = mock(MockPaymentIntent.class);
+            given(intentStore.cancel(paymentIntentId)).willReturn(canceledIntent);
 
-            then(intentStore).should().remove(paymentIntentId);
+            assertThatNoException().isThrownBy(() -> mockPaymentGateway.cancelIntent(paymentIntentId));
+
+            then(intentStore).should().cancel(paymentIntentId);
         }
 
         @Test
-        @DisplayName("bypasses store removal when paymentIntentId is null or blank")
-        void cancelIntent_nullOrBlankId_skipsStoreRemove() {
-            mockPaymentGateway.cancelIntent(null);
-            mockPaymentGateway.cancelIntent("   ");
+        @DisplayName("throws PaymentGatewayPermanentException when intent is not found in store")
+        void cancelIntent_unknownId_throwsPermanentException() {
+            given(intentStore.cancel(paymentIntentId)).willReturn(null);
 
-            then(intentStore).should(never()).remove(anyString());
+            assertThatThrownBy(() -> mockPaymentGateway.cancelIntent(paymentIntentId))
+                  .isInstanceOf(PaymentGatewayPermanentException.class)
+                  .hasMessage("No such payment_intent: " + paymentIntentId);
+
+            then(intentStore).should().cancel(paymentIntentId);
         }
     }
 

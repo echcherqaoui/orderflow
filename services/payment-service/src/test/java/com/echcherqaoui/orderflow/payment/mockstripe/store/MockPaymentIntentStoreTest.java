@@ -233,29 +233,6 @@ class MockPaymentIntentStoreTest {
     }
 
     @Nested
-    @DisplayName("remove()")
-    class Remove {
-
-        @Test
-        @DisplayName("removes intent from both paymentIntentId and idempotencyKey mappings")
-        void remove_cleansUpBothMappings() {
-            MockPaymentIntent intent = store.getOrCreate(IDEMPOTENCY_KEY, AMOUNT_CENTS);
-
-            store.remove(intent.paymentIntentId());
-
-            MockPaymentIntent brandNewIntent = store.getOrCreate(IDEMPOTENCY_KEY, AMOUNT_CENTS);
-            assertThat(brandNewIntent.paymentIntentId()).isNotEqualTo(intent.paymentIntentId());
-        }
-
-        @Test
-        @DisplayName("throws NullPointerException when paymentIntentId is null")
-        void remove_nullPaymentIntentId_throwsNullPointerException() {
-            assertThatThrownBy(() -> store.remove(null))
-                  .isInstanceOf(NullPointerException.class);
-        }
-    }
-
-    @Nested
     @DisplayName("refund()")
     class Refund {
 
