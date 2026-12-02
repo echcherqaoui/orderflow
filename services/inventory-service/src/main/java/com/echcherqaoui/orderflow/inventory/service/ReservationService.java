@@ -34,7 +34,7 @@ import static com.echcherqaoui.orderflow.inventory.model.ReservationStatus.PENDI
 public class ReservationService {
 
     private static final long DEFAULT_TTL_SECONDS = 60;
-    private static final long EXTENDED_TTL_SECONDS = 15L * 60L;
+    private static final long EXTENDED_TTL_SECONDS = 7L * 60L; // 7 min
     private static final String FAILURE_REASON_EXPIRED = "RESERVATION_EXPIRED";
 
     private final InventoryReservationRepository reservationRepository;

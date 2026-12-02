@@ -41,7 +41,7 @@ public class ReservationSweeper {
               .findExpiredPendingForUpdate(
                     PENDING,
                     Instant.now(),
-                    PageRequest.of(0, 500)
+                    PageRequest.ofSize(500)
               );
 
         if (expired.isEmpty()) {

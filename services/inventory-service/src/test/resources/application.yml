@@ -4,6 +4,7 @@ spring:
       port: 0        # Uses dynamic ephemeral port if server is required
 
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: true
@@ -17,3 +18,17 @@ spring:
     baseline-on-migrate: false
     locations:
       - classpath:db/migration
+
+# ── Observability ────────────────────────────────────────────────
+management:
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+# ── Inventory Config ─────────────────────────────────────────────
+app:
+  security:
+    hmac:
+      secret: ${HMAC_SECRET_KEY:test-hmac-secret}
