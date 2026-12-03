@@ -1,4 +1,4 @@
-package com.echcherqaoui.orderflow.order.dto;
+package com.echcherqaoui.orderflow.order.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;

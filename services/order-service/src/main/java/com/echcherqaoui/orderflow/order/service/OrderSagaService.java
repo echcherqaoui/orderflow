@@ -1,7 +1,7 @@
 package com.echcherqaoui.orderflow.order.service;
 
 import com.echcherqaoui.orderflow.order.client.InventoryServiceClient;
-import com.echcherqaoui.orderflow.order.dto.CreateOrderRequest;
+import com.echcherqaoui.orderflow.order.dto.request.CreateOrderRequest;
 import com.echcherqaoui.orderflow.order.events.InventoryConfirmationFailedOrderEvent;
 import com.echcherqaoui.orderflow.order.events.InventoryConfirmedOrderEvent;
 import com.echcherqaoui.orderflow.order.events.OrderConfirmedEvent;
@@ -35,6 +35,7 @@ import java.util.UUID;
 
 import static com.echcherqaoui.orderflow.order.exception.code.OrderErrorCode.ORDER_NOT_FOUND;
 import static com.echcherqaoui.orderflow.order.model.enums.CancellationReason.PAYMENT_FAILED;
+import static com.echcherqaoui.orderflow.order.model.enums.CancellationReason.PAYMENT_TIMEOUT;
 import static com.echcherqaoui.orderflow.order.model.enums.CancellationReason.RESERVATION_EXPIRED;
 import static com.echcherqaoui.orderflow.order.model.enums.OrderStatus.CANCELLED;
 import static com.echcherqaoui.orderflow.order.model.enums.OrderStatus.CANCELLING;
@@ -477,22 +478,32 @@ public class OrderSagaService {
         String triggerEvent = "PaymentCancelledEvent";
         Order order = getOrder(orderId);
 
-        if (isStaleOrDuplicate(order, REVERSING_PAYMENT, triggerEvent)) return;
+        // Timeout: the scheduler asked for the cancel while the session was still active.
+        boolean timeout = order.getCurrentSagaStep() == PAYMENT_SESSION_ACTIVE;
+        SagaStep fromStep = timeout ? PAYMENT_SESSION_ACTIVE : REVERSING_PAYMENT;
+
+        if (!timeout && isStaleOrDuplicate(order, REVERSING_PAYMENT, triggerEvent)) return;
+
+        if (timeout)
+            order.setCancellationReason(PAYMENT_TIMEOUT);
 
         order.setStatus(CANCELLED)
               .setCurrentSagaStep(REVERSED);
 
         orderRepository.save(order);
 
+        SagaStepLogger.StepLog from = timeout
+              ? SagaStepLogger.StepLog.failed(fromStep, Map.of("reason", PAYMENT_TIMEOUT.name()))
+              : SagaStepLogger.StepLog.completed(fromStep, Map.of("paymentIntentId", paymentIntentId != null ? paymentIntentId : "N/A"));
+
         sagaStepLogger.logTransition(
               orderId,
-              SagaStepLogger.StepLog.completed(REVERSING_PAYMENT, Map.of("paymentIntentId", paymentIntentId != null ? paymentIntentId : "N/A")),
+              from,
               SagaStepLogger.StepLog.completed(REVERSED, Map.of("reason", order.getCancellationReason().name())),
               triggerEvent,
               triggerEventId
         );
 
-        // Outbox: Publish terminal OrderCancelledEvent for downstream analytics/audit
         outboxWriter.publishOrderCancelledEvent(orderId, triggerEventId, order.getCancellationReason().name());
     }
 

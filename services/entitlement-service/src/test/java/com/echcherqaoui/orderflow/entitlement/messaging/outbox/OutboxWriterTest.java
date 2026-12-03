@@ -2,6 +2,7 @@ package com.echcherqaoui.orderflow.entitlement.messaging.outbox;
 
 import com.echcherqaoui.orderflow.common.outbox.model.OutboxEvent;
 import com.echcherqaoui.orderflow.common.outbox.repository.OutboxEventRepository;
+import com.echcherqaoui.orderflow.common.outbox.tracing.TraceContextProvider;
 import com.echcherqaoui.orderflow.contracts.entitlement.events.v1.DigitalStockProvisionedEvent;
 import com.echcherqaoui.orderflow.contracts.entitlement.events.v1.EntitlementFailedEvent;
 import com.echcherqaoui.orderflow.contracts.entitlement.events.v1.EntitlementGrantedEvent;
@@ -43,6 +44,9 @@ class OutboxWriterTest {
 
     @Mock
     private KafkaProtobufSerializer<Message> serializer;
+
+    @Mock
+    private TraceContextProvider traceContextProvider;
 
     @InjectMocks
     private OutboxWriter outboxWriter;

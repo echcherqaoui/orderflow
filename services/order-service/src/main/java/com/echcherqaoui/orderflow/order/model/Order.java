@@ -97,6 +97,9 @@ public class Order {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    // Set when the expiry scheduler asked payment-service to cancel; throttles re-requests.
+    private Instant cancelRequestedAt;
+
     public void addItem(@NonNull OrderItem item) {
         item.setOrder(this);
         items.add(item);

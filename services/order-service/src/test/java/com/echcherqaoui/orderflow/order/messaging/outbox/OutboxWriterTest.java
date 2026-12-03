@@ -2,6 +2,7 @@ package com.echcherqaoui.orderflow.order.messaging.outbox;
 
 import com.echcherqaoui.orderflow.common.outbox.model.OutboxEvent;
 import com.echcherqaoui.orderflow.common.outbox.repository.OutboxEventRepository;
+import com.echcherqaoui.orderflow.common.outbox.tracing.TraceContextProvider;
 import com.echcherqaoui.orderflow.contracts.entitlement.commands.v1.GrantEntitlementCommand;
 import com.echcherqaoui.orderflow.contracts.inventory.commands.v1.ExtendReservationCommand;
 import com.echcherqaoui.orderflow.contracts.inventory.commands.v1.ReleaseInventoryCommand;
@@ -55,6 +56,9 @@ class OutboxWriterTest {
     @Mock
     private KafkaProtobufSerializer<Message> serializer;
 
+    @Mock
+    private TraceContextProvider traceContextProvider;
+
     @InjectMocks
     private OutboxWriter outboxWriter;
 
@@ -74,11 +78,15 @@ class OutboxWriterTest {
     private final String paymentIntentId = "pi_123456";
     private final String reason = "CUSTOMER_CANCELLED";
     private final long totalPriceCents = 9900L;
+
+    private final String dummyTraceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+
     private final String dummySignature = "hmac-signature-12345";
     private final byte[] serializedPayload = new byte[]{0x0, 0x1, 0x2, 0x3};
 
     @BeforeEach
     void setUpCommonStubs() {
+        lenient().when(traceContextProvider.currentTraceparent()).thenReturn(dummyTraceparent);
         lenient().when(signatureService.sign(any(String[].class))).thenReturn(dummySignature);
         lenient().when(serializer.serialize(anyString(), any(Message.class))).thenReturn(serializedPayload);
         lenient().when(outboxEventRepository.save(any(OutboxEvent.class))).thenAnswer(invocation -> invocation.getArgument(0));
