@@ -3,7 +3,15 @@ package com.echcherqaoui.orderflow.order.controller;
 import com.echcherqaoui.orderflow.inventory.grpc.InventoryServiceGrpc;
 import com.echcherqaoui.orderflow.inventory.grpc.ReserveInventoryRequest;
 import com.echcherqaoui.orderflow.inventory.grpc.ReserveInventoryResponse;
-import com.echcherqaoui.orderflow.order.dto.CreateOrderRequest;
+import com.echcherqaoui.orderflow.order.dto.request.CreateOrderRequest;
+import com.echcherqaoui.orderflow.order.model.Order;
+import com.echcherqaoui.orderflow.order.model.OrderItem;
+import com.echcherqaoui.orderflow.order.model.OrderSagaHistory;
+import com.echcherqaoui.orderflow.order.model.enums.OrderStatus;
+import com.echcherqaoui.orderflow.order.model.enums.SagaStep;
+import com.echcherqaoui.orderflow.order.model.enums.SagaStepStatus;
+import com.echcherqaoui.orderflow.order.repository.OrderRepository;
+import com.echcherqaoui.orderflow.order.repository.OrderSagaHistoryRepository;
 import com.echcherqaoui.orderflow.order.support.WithPostgres;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.grpc.Server;
@@ -13,6 +21,7 @@ import io.grpc.stub.StreamObserver;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,9 +35,11 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -48,7 +59,6 @@ class OrderControllerIT implements WithPostgres {
 
     @BeforeAll
     static void startInventoryServer() throws IOException {
-        // Fake inventory-service: delegates each call to whatever `handler` the current test set.
         inventoryServer = InProcessServerBuilder.forName(IN_PROCESS_SERVER_NAME)
               .directExecutor()
               .addService(new InventoryServiceGrpc.InventoryServiceImplBase() {
@@ -77,6 +87,41 @@ class OrderControllerIT implements WithPostgres {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private OrderRepository orderRepository;
+
+    @Autowired
+    private OrderSagaHistoryRepository orderSagaHistoryRepository;
+
+    private String userEmail;
+
+    @BeforeEach
+    void setUp() {
+        orderSagaHistoryRepository.deleteAllInBatch();
+        orderRepository.deleteAllInBatch();
+        userEmail = "user-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
+    }
+
+    private Order persistOrder(String ownerEmail,
+                               String cartId,
+                               OrderStatus status,
+                               SagaStep step,
+                               long totalAmountCents,
+                               UUID... itemIds) {
+        Order order = new Order()
+              .setId(UUID.randomUUID())
+              .setUserId(ownerEmail)
+              .setCartId(cartId)
+              .setStatus(status)
+              .setCurrentSagaStep(step)
+              .setTotalAmountCents(totalAmountCents);
+
+        for (UUID itemId : itemIds) {
+            order.addItem(new OrderItem().setItemId(itemId));
+        }
+        return orderRepository.saveAndFlush(order);
+    }
 
     @Test
     @DisplayName("valid request returns 200 OK with text/event-stream content type")
@@ -133,9 +178,9 @@ class OrderControllerIT implements WithPostgres {
         CreateOrderRequest request = new CreateOrderRequest(cartId, "user@example.com", itemIds);
 
         mockMvc.perform(post("/api/v1/orders")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(objectMapper.writeValueAsString(request))
-              ).andExpect(request().asyncStarted());
+              .contentType(MediaType.APPLICATION_JSON)
+              .content(objectMapper.writeValueAsString(request))
+        ).andExpect(request().asyncStarted());
 
         mockMvc.perform(post("/api/v1/orders")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -163,5 +208,82 @@ class OrderControllerIT implements WithPostgres {
                     .content(objectMapper.writeValueAsString(request))
               ).andExpect(status().isConflict())
               .andExpect(jsonPath("$.code").value("STOCK_409"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/orders returns paged summaries for X-User-Id and respects page/size params")
+    void getMyOrders_validUserIdAndPageable_returnsPagedSummaries() throws Exception {
+        persistOrder(userEmail, "cart-1", OrderStatus.COMPLETED, SagaStep.COMPLETED, 2500L, UUID.randomUUID());
+        Order order2 = persistOrder(userEmail, "cart-2", OrderStatus.PENDING, SagaStep.PAYMENT_SESSION_ACTIVE, 4000L, UUID.randomUUID(), UUID.randomUUID());
+        persistOrder("other@example.com", "cart-3", OrderStatus.COMPLETED, SagaStep.COMPLETED, 9000L, UUID.randomUUID());
+
+        mockMvc.perform(get("/api/v1/orders")
+                    .header("X-User-Id", userEmail)
+                    .param("page", "0")
+                    .param("size", "1")
+                    .param("sort", "totalAmountCents,desc"))
+              .andExpect(status().isOk())
+              .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+              .andExpect(jsonPath("$.content.length()").value(1))
+              .andExpect(jsonPath("$.content[0].id").value(order2.getId().toString()))
+              .andExpect(jsonPath("$.content[0].totalAmountCents").value(4000))
+              .andExpect(jsonPath("$.content[0].itemCount").value(2))
+              .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/orders with invalid email X-User-Id returns 400 Bad Request")
+    void getMyOrders_invalidEmailHeader_returns400() throws Exception {
+        mockMvc.perform(get("/api/v1/orders")
+                    .header("X-User-Id", "invalid-email"))
+              .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/orders/{id} returns order details for matching X-User-Id")
+    void getOrderById_matchingOwner_returns200Ok() throws Exception {
+        UUID itemId = UUID.randomUUID();
+        Order saved = persistOrder(userEmail, "cart-detail", OrderStatus.PENDING, SagaStep.PAYMENT_SESSION_ACTIVE, 3200L, itemId);
+
+        mockMvc.perform(get("/api/v1/orders/{id}", saved.getId())
+                    .header("X-User-Id", userEmail))
+              .andExpect(status().isOk())
+              .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+              .andExpect(jsonPath("$.id").value(saved.getId().toString()))
+              .andExpect(jsonPath("$.totalAmountCents").value(3200));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/orders/{id}/history returns saga history entries for matching X-User-Id")
+    void getOrderHistory_matchingOwner_returnsHistoryEntries() throws Exception {
+        Order saved = persistOrder(userEmail, "cart-history", OrderStatus.COMPLETED, SagaStep.COMPLETED, 5000L, UUID.randomUUID());
+
+        orderSagaHistoryRepository.saveAndFlush(
+              new OrderSagaHistory()
+                    .setOrderId(saved.getId())
+                    .setStep(SagaStep.ORDER_CREATED)
+                    .setStatus(SagaStepStatus.COMPLETED)
+                    .setTriggerEvent("OrderCreated")
+                    .setTriggerEventId(UUID.randomUUID().toString())
+                    .setMetadata(Map.of("cartId", "cart-history"))
+        );
+        orderSagaHistoryRepository.saveAndFlush(
+              new OrderSagaHistory()
+                    .setOrderId(saved.getId())
+                    .setStep(SagaStep.COMPLETED)
+                    .setStatus(SagaStepStatus.COMPLETED)
+                    .setTriggerEvent("EntitlementGranted")
+                    .setTriggerEventId(UUID.randomUUID().toString())
+        );
+
+        mockMvc.perform(get("/api/v1/orders/{id}/history", saved.getId())
+                    .header("X-User-Id", userEmail))
+              .andExpect(status().isOk())
+              .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+              .andExpect(jsonPath("$.length()").value(2))
+              .andExpect(jsonPath("$[0].step").value("ORDER_CREATED"))
+              .andExpect(jsonPath("$[0].status").value("COMPLETED"))
+              .andExpect(jsonPath("$[1].step").value("COMPLETED"))
+              .andExpect(jsonPath("$[1].status").value("COMPLETED"));
     }
 }

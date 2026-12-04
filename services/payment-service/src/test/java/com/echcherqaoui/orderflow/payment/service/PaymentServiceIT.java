@@ -312,8 +312,8 @@ class PaymentServiceIT implements WithPostgres {
         }
 
         @Test
-        @DisplayName("continues local saga compensation and persists cancellation even if PSP gateway call fails")
-        void cancelPayment_gatewayException_swallowsErrorAndProceedsWithLocalCancellation() {
+        @DisplayName("propagates PSP gateway failure and keeps payment PENDING without writing outbox event")
+        void cancelPayment_gatewayException_propagatesErrorAndLeavesPaymentPending() {
             String dbIntentId = "pi_stripe_12345";
             Payment existingPayment = new Payment()
                   .setOrderId(orderId)
@@ -326,13 +326,16 @@ class PaymentServiceIT implements WithPostgres {
             willThrow(new RuntimeException("PSP connection error during cancellation"))
                   .given(paymentGateway).cancelIntent(dbIntentId);
 
-            paymentService.cancelPayment(orderId, null, "Saga compensation", triggerEventId);
+            assertThatThrownBy(() ->
+                  paymentService.cancelPayment(orderId, null, "Saga compensation", triggerEventId)
+            ).isInstanceOf(RuntimeException.class)
+                  .hasMessage("PSP connection error during cancellation");
 
             verify(paymentGateway).cancelIntent(dbIntentId);
 
-            Payment updatedPayment = paymentRepository.findAll().getFirst();
-            assertThat(updatedPayment.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
-            assertThat(outboxEventRepository.findAll()).hasSize(1);
+            Payment updatedPayment = paymentRepository.findById(existingPayment.getId()).orElseThrow();
+            assertThat(updatedPayment.getStatus()).isEqualTo(PaymentStatus.PENDING);
+            assertThat(outboxEventRepository.findAll()).isEmpty();
         }
 
         @Test

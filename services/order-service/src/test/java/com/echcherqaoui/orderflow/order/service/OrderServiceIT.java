@@ -3,7 +3,7 @@ package com.echcherqaoui.orderflow.order.service;
 import com.echcherqaoui.orderflow.inventory.grpc.InventoryServiceGrpc;
 import com.echcherqaoui.orderflow.inventory.grpc.ReserveInventoryRequest;
 import com.echcherqaoui.orderflow.inventory.grpc.ReserveInventoryResponse;
-import com.echcherqaoui.orderflow.order.dto.CreateOrderRequest;
+import com.echcherqaoui.orderflow.order.dto.request.CreateOrderRequest;
 import com.echcherqaoui.orderflow.order.exception.domain.CartAlreadyProcessedException;
 import com.echcherqaoui.orderflow.order.exception.domain.InsufficientStockException;
 import com.echcherqaoui.orderflow.order.model.enums.OrderStatus;

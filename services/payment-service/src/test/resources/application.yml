@@ -1,5 +1,6 @@
 spring:
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: true
@@ -10,11 +11,20 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: false
-    placeholders:
-      outbox_publication_name: payment_outbox_publication
     locations:
       - classpath:db/migration
 
-  kafka:
-    properties:
-      auto.register.schemas: true
+# ── Observability ────────────────────────────────────────────────
+management:
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          enabled: false
+          endpoint: ${OTEL_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+# ── Inventory Config ─────────────────────────────────────────────
+app:
+  security:
+    hmac:
+      secret: ${HMAC_SECRET_KEY:test-hmac-secret}

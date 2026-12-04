@@ -2,6 +2,7 @@ package com.echcherqaoui.orderflow.payment.messaging.outbox;
 
 import com.echcherqaoui.orderflow.common.outbox.model.OutboxEvent;
 import com.echcherqaoui.orderflow.common.outbox.repository.OutboxEventRepository;
+import com.echcherqaoui.orderflow.common.outbox.tracing.TraceContextProvider;
 import com.echcherqaoui.orderflow.contracts.payment.events.v1.PaymentCancelledEvent;
 import com.echcherqaoui.orderflow.contracts.payment.events.v1.PaymentChargedEvent;
 import com.echcherqaoui.orderflow.contracts.payment.events.v1.PaymentFailedEvent;
@@ -48,6 +49,9 @@ class OutboxWriterTest {
     @Mock
     private KafkaProtobufSerializer<Message> serializer;
 
+    @Mock
+    private TraceContextProvider traceContextProvider;
+
     @InjectMocks
     private OutboxWriter outboxWriter;
 
@@ -62,6 +66,9 @@ class OutboxWriterTest {
 
     private final UUID orderId = UUID.randomUUID();
     private final String causationId = UUID.randomUUID().toString();
+
+    private final String dummyTraceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+
     private final String dummySignature = "hmac-signature-12345";
     private final byte[] serializedPayload = new byte[]{0x0, 0x1, 0x2, 0x3};
 
@@ -79,6 +86,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful execution signs event, serializes protobuf message, and saves outbox event")
         void publishPaymentInitiatedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
             given(outboxEventRepository.save(any(OutboxEvent.class)))
@@ -121,6 +129,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("null causationId builds metadata without setting causationId")
         void publishPaymentInitiatedEvent_nullCausationId_buildsMetadataWithoutCausationId() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
 
@@ -190,6 +199,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful execution signs event, serializes protobuf message, and saves outbox event")
         void publishPaymentInitializationFailedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
             given(outboxEventRepository.save(any(OutboxEvent.class)))
@@ -242,6 +252,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful execution with paymentIntentId signs event, serializes message, and saves outbox event")
         void publishPaymentCancelledEvent_withPaymentIntentId_success() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
             given(outboxEventRepository.save(any(OutboxEvent.class)))
@@ -297,6 +308,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful execution signs event, serializes protobuf message, and saves outbox event")
         void writePaymentChargedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
             given(outboxEventRepository.save(any(OutboxEvent.class)))
@@ -350,6 +362,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful execution signs event, serializes protobuf message, and saves outbox event")
         void writePaymentFailedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
             given(outboxEventRepository.save(any(OutboxEvent.class)))
@@ -384,6 +397,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("null failureReason falls back to default 'Payment failed' string")
         void writePaymentFailedEvent_nullFailureReason_usesDefaultMessage() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
 
@@ -417,6 +431,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful execution signs event, serializes protobuf message, and saves outbox event")
         void publishPaymentRefundedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
             given(outboxEventRepository.save(any(OutboxEvent.class)))
@@ -459,6 +474,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("null causationId builds metadata without setting causationId")
         void publishPaymentRefundedEvent_nullCausationId_buildsMetadataWithoutCausationId() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
 
@@ -492,6 +508,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful execution signs event, serializes protobuf message, and saves outbox event")
         void publishRefundFailedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
             given(outboxEventRepository.save(any(OutboxEvent.class)))
@@ -536,6 +553,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("null causationId builds metadata without setting causationId")
         void publishRefundFailedEvent_nullCausationId_buildsMetadataWithoutCausationId() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
 

@@ -1,5 +1,6 @@
 package com.echcherqaoui.orderflow.inventory.service;
 
+import com.echcherqaoui.orderflow.inventory.dto.response.CatalogItemResponse;
 import com.echcherqaoui.orderflow.inventory.messaging.outbox.OutboxWriter;
 import com.echcherqaoui.orderflow.inventory.model.Item;
 import com.echcherqaoui.orderflow.inventory.model.ProcessedEvent;
@@ -14,12 +15,19 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -157,6 +165,63 @@ class ItemServiceTest {
             verify(outboxWriter).publishStockProvisionRejectedEvent(messageId.toString(), itemName, "PRICE_MISMATCH");
 
             verifyNoMoreInteractions(processedEventRepository, itemRepository, outboxWriter);
+        }
+    }
+
+    @Nested
+    @DisplayName("findAll tests")
+    class FindAllTests {
+
+        @Test
+        @DisplayName("findAll maps paged items to CatalogItemResponse")
+        void findAll_returnsMappedPage() {
+            Pageable pageable = PageRequest.of(0, 2, Sort.by("name").ascending());
+
+            Item firstItem = new Item()
+                  .setId(UUID.randomUUID())
+                  .setName("item-a")
+                  .setPriceCents(1000L)
+                  .setTotalEarlyAccessUnits(10)
+                  .setRemainingUnits(8);
+
+            Item secondItem = new Item()
+                  .setId(UUID.randomUUID())
+                  .setName("item-b")
+                  .setPriceCents(2500L)
+                  .setTotalEarlyAccessUnits(20)
+                  .setRemainingUnits(20);
+
+            Page<Item> itemPage = new PageImpl<>(List.of(firstItem, secondItem), pageable, 2);
+            when(itemRepository.findAll(pageable)).thenReturn(itemPage);
+
+            Page<CatalogItemResponse> result = itemService.findAll(pageable);
+
+            assertThat(result.getTotalElements()).isEqualTo(2);
+            assertThat(result.getNumber()).isEqualTo(0);
+            assertThat(result.getSize()).isEqualTo(2);
+            assertThat(result.getContent())
+                  .extracting(CatalogItemResponse::id, CatalogItemResponse::name, CatalogItemResponse::priceCents)
+                  .containsExactly(
+                        tuple(firstItem.getId(), "item-a", 1000L),
+                        tuple(secondItem.getId(), "item-b", 2500L)
+                  );
+
+            verify(itemRepository).findAll(pageable);
+            verifyNoMoreInteractions(itemRepository, processedEventRepository, outboxWriter);
+        }
+
+        @Test
+        @DisplayName("findAll returns empty page when no items exist")
+        void findAll_emptyPage_returnsEmpty() {
+            Pageable pageable = PageRequest.of(0, 10);
+            when(itemRepository.findAll(pageable)).thenReturn(Page.empty(pageable));
+
+            Page<CatalogItemResponse> result = itemService.findAll(pageable);
+
+            assertThat(result).isEmpty();
+            assertThat(result.getTotalElements()).isZero();
+            verify(itemRepository).findAll(pageable);
+            verifyNoMoreInteractions(itemRepository, processedEventRepository, outboxWriter);
         }
     }
 }

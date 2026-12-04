@@ -2,7 +2,7 @@ package com.echcherqaoui.orderflow.order.service;
 
 import com.echcherqaoui.orderflow.common.outbox.model.OutboxEvent;
 import com.echcherqaoui.orderflow.order.client.InventoryServiceClient;
-import com.echcherqaoui.orderflow.order.dto.CreateOrderRequest;
+import com.echcherqaoui.orderflow.order.dto.request.CreateOrderRequest;
 import com.echcherqaoui.orderflow.order.exception.domain.ResourceNotFoundException;
 import com.echcherqaoui.orderflow.order.model.Order;
 import com.echcherqaoui.orderflow.order.model.OrderSagaHistory;

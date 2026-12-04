@@ -59,8 +59,6 @@ public class SseEmitterRegistry {
         }
     }
 
-
-
     public void sendAndComplete(@lombok.NonNull UUID orderId, @lombok.NonNull Object data) {
         SseEmitter emitter = emitters.get(orderId);
         if (emitter == null) {

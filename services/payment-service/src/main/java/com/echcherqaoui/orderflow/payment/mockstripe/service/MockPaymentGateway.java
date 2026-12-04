@@ -41,7 +41,12 @@ public class MockPaymentGateway implements PaymentGateway {
         if (paymentIntentId == null || paymentIntentId.isBlank())
             return;
 
-        intentStore.remove(paymentIntentId);
+        try {
+            if (intentStore.cancel(paymentIntentId) == null)
+                throw new PaymentGatewayPermanentException("No such payment_intent: " + paymentIntentId);
+        } catch (IllegalStateException ex) {
+            throw new PaymentGatewayPermanentException(ex.getMessage(), ex);
+        }
     }
 
     @Override

@@ -89,24 +89,26 @@ class MockPaymentGatewayIT implements WithPostgres {
     class CancelIntent {
 
         @Test
-        @DisplayName("removes intent from store by paymentIntentId and clears idempotency mapping")
-        void cancelIntent_existingIntent_removesFromStore() {
+        @DisplayName("marks existing intent as canceled in store while preserving paymentIntentId")
+        void cancelIntent_existingIntent_marksIntentAsCanceled() {
             String idempotencyKey = UUID.randomUUID().toString();
             CreatePaymentIntentResponse created = mockPaymentGateway.createIntent(idempotencyKey, totalAmountCents);
 
             mockPaymentGateway.cancelIntent(created.paymentIntentId());
 
-            MockPaymentIntent brandNewIntent = intentStore.getOrCreate(idempotencyKey, totalAmountCents);
-            assertThat(brandNewIntent.paymentIntentId()).isNotEqualTo(created.paymentIntentId());
+            MockPaymentIntent storedIntent = intentStore.getOrCreate(idempotencyKey, totalAmountCents);
+            assertThat(storedIntent.paymentIntentId()).isEqualTo(created.paymentIntentId());
+            assertThat(storedIntent.status()).isEqualTo(MockPaymentIntentStatus.CANCELED);
         }
 
         @Test
-        @DisplayName("executes without exception when paymentIntentId does not exist")
-        void cancelIntent_nonExistingIntent_handlesGracefully() {
+        @DisplayName("throws PaymentGatewayPermanentException when paymentIntentId does not exist")
+        void cancelIntent_nonExistingIntent_throwsPermanentException() {
             String nonExistentIntentId = "pi_non_existent_" + UUID.randomUUID();
 
-            assertThatCode(() -> mockPaymentGateway.cancelIntent(nonExistentIntentId))
-                  .doesNotThrowAnyException();
+            assertThatThrownBy(() -> mockPaymentGateway.cancelIntent(nonExistentIntentId))
+                  .isInstanceOf(PaymentGatewayPermanentException.class)
+                  .hasMessage("No such payment_intent: " + nonExistentIntentId);
         }
     }
 

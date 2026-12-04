@@ -1,7 +1,7 @@
 package com.echcherqaoui.orderflow.order.service;
 
 import com.echcherqaoui.orderflow.order.client.InventoryServiceClient;
-import com.echcherqaoui.orderflow.order.dto.CreateOrderRequest;
+import com.echcherqaoui.orderflow.order.dto.request.CreateOrderRequest;
 import com.echcherqaoui.orderflow.order.exception.domain.CartAlreadyProcessedException;
 import com.echcherqaoui.orderflow.order.repository.OrderRepository;
 import com.echcherqaoui.orderflow.order.sse.SseEmitterRegistry;

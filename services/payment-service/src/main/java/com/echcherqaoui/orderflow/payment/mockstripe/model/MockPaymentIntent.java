@@ -79,4 +79,18 @@ public record MockPaymentIntent(String paymentIntentId,
               null
         );
     }
+
+    @lombok.NonNull
+    public MockPaymentIntent withCanceled() {
+        return new MockPaymentIntent(
+              paymentIntentId,
+              idempotencyKey,
+              clientSecret,
+              totalAmountCents,
+              CANCELED,
+              attemptCount,
+              lastErrorCode
+        );
+    }
+
 }

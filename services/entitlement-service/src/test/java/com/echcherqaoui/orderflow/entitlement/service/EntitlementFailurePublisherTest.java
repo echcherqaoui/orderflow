@@ -34,8 +34,8 @@ class EntitlementFailurePublisherTest {
         then(outboxWriter).should().writeEntitlementFailed(
               orderId,
               userId,
-              causationId,
-              reason
+              reason,
+              causationId
         );
     }
 }

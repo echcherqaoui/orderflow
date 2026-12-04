@@ -33,6 +33,12 @@ spring:
               uri: lb://payment-service
               predicates:
                 - Path=/mock-stripe/payment_intents/**
+
+            # INVENTORY SERVICE
+            - id: inventory-service
+              uri: lb://inventory-service
+              predicates:
+                - Path=/api/v1/items, /api/v1/items/**
   reactor:
     context-propagation: auto # Keeps trace context across reactive thread switches
 # ── Service Discovery ───────────────────────────────────────────

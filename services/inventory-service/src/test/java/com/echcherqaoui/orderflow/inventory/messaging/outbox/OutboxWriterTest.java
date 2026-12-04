@@ -2,6 +2,7 @@ package com.echcherqaoui.orderflow.inventory.messaging.outbox;
 
 import com.echcherqaoui.orderflow.common.outbox.model.OutboxEvent;
 import com.echcherqaoui.orderflow.common.outbox.repository.OutboxEventRepository;
+import com.echcherqaoui.orderflow.common.outbox.tracing.TraceContextProvider;
 import com.echcherqaoui.orderflow.contracts.inventory.events.v1.InventoryConfirmationFailedEvent;
 import com.echcherqaoui.orderflow.contracts.inventory.events.v1.InventoryConfirmedEvent;
 import com.echcherqaoui.orderflow.contracts.inventory.events.v1.InventoryReleasedEvent;
@@ -54,6 +55,9 @@ class OutboxWriterTest {
     @Mock
     private KafkaProtobufSerializer<Message> serializer;
 
+    @Mock
+    private TraceContextProvider traceContextProvider;
+
     @InjectMocks
     private OutboxWriter outboxWriter;
 
@@ -74,6 +78,8 @@ class OutboxWriterTest {
     private final String cartId = "cart-456";
     private final Instant newExpiresAt = Instant.now().plus(30, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS);
 
+    private final String dummyTraceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+
     private final String dummySignature = "hmac-signature-67890";
     private final byte[] serializedPayload = new byte[]{0x4, 0x5, 0x6, 0x7};
 
@@ -84,6 +90,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful invocation creates event, signs metadata with expiration timestamp, and persists outbox event")
         void publishReservationExtendedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
 
@@ -149,6 +156,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful invocation signs command with reason, serializes event, and saves to outbox")
         void publishReservationExtensionFailedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
 
@@ -192,6 +200,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful invocation creates InventoryReleasedEvent, signs metadata, and saves outbox event")
         void publishInventoryReleasedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
 
@@ -232,6 +241,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful invocation creates InventoryConfirmedEvent, signs metadata, and saves outbox event")
         void publishInventoryConfirmedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
 
@@ -294,6 +304,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful invocation creates InventoryConfirmationFailedEvent, signs metadata with reason, and saves outbox event")
         void publishInventoryConfirmationFailedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
 
@@ -358,6 +369,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful invocation creates StockProvisionedEvent, signs metadata with quantity, and saves outbox event")
         void publishStockProvisionedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(ITEM_EVENTS_TOPIC), any(Message.class))).willReturn(serializedPayload);
 
@@ -422,6 +434,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful invocation creates StockProvisionRejectedEvent, signs metadata with reason, and saves outbox event")
         void publishStockProvisionRejectedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(ITEM_EVENTS_TOPIC), any(Message.class))).willReturn(serializedPayload);
 
@@ -486,6 +499,7 @@ class OutboxWriterTest {
         @Test
         @DisplayName("successful invocation creates InventoryRestockedEvent, signs metadata, and saves outbox event")
         void publishInventoryRestockedEvent_success_buildsProtobufSignsAndSavesEvent() {
+            given(traceContextProvider.currentTraceparent()).willReturn(dummyTraceparent);
             given(signatureService.sign(any(String[].class))).willReturn(dummySignature);
             given(serializer.serialize(eq(EXPECTED_TOPIC), any(Message.class))).willReturn(serializedPayload);
 

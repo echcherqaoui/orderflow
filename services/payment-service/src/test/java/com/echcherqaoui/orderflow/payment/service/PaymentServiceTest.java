@@ -286,25 +286,39 @@ class PaymentServiceTest {
         }
 
         @Test
-        @DisplayName("PSP gateway failure is logged and local DB cancellation proceeds")
-        void pspFailure_proceedsWithLocalCancellation() {
+        @DisplayName("transient PSP failure propagates so Kafka retries without local cancellation")
+        void pspFailure_propagatesExceptionWithoutCancelling() {
             PaymentCancelProjection projection = mock(PaymentCancelProjection.class);
             given(projection.status()).willReturn(PaymentStatus.PENDING);
             given(projection.paymentIntentId()).willReturn("pi_existing");
             given(persistenceService.findByOrderId(orderId)).willReturn(Optional.of(projection));
             willThrow(new RuntimeException("PSP gateway timeout")).given(paymentGateway).cancelIntent("pi_existing");
 
-            assertThatNoException().isThrownBy(() ->
+            assertThatThrownBy(() ->
                   paymentService.cancelPayment(orderId, null, "Order timed out", triggerEventId)
-            );
+            ).isInstanceOf(RuntimeException.class)
+                  .hasMessage("PSP gateway timeout");
 
             then(paymentGateway).should().cancelIntent("pi_existing");
-            then(persistenceService).should().saveCancellationAndOutbox(
-                  orderId,
-                  "pi_existing",
-                  "Order timed out",
-                  triggerEventId
-            );
+            then(persistenceService).shouldHaveNoMoreInteractions();
+        }
+
+        @Test
+        @DisplayName("permanent PSP rejection (e.g. already succeeded) propagates PaymentGatewayPermanentException")
+        void pspPermanentRejection_propagatesException() {
+            PaymentCancelProjection projection = mock(PaymentCancelProjection.class);
+            given(projection.status()).willReturn(PaymentStatus.PENDING);
+            given(projection.paymentIntentId()).willReturn("pi_succeeded");
+            given(persistenceService.findByOrderId(orderId)).willReturn(Optional.of(projection));
+            willThrow(new PaymentGatewayPermanentException("payment_intent_unexpected_state: succeeded"))
+                  .given(paymentGateway).cancelIntent("pi_succeeded");
+
+            assertThatThrownBy(() ->
+                  paymentService.cancelPayment(orderId, null, "Order timed out", triggerEventId)
+            ).isInstanceOf(PaymentGatewayPermanentException.class);
+
+            then(paymentGateway).should().cancelIntent("pi_succeeded");
+            then(persistenceService).shouldHaveNoMoreInteractions();
         }
     }
 

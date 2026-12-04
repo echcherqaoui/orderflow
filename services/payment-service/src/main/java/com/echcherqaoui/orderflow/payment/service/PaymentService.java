@@ -92,21 +92,17 @@ public class PaymentService {
             return;
         }
 
-        // Idempotency Guard: Silently ignore if already cancelled
-        if (existingPayment.get().status() == PaymentStatus.CANCELLED) {
-            log.info("Payment for orderId {} is already CANCELLED. Ignoring duplicate command.", orderId);
+        // Idempotency Guard: Silently ignore if already proceeded
+        if (existingPayment.get().status() != PaymentStatus.PENDING) {
+            log.info("Payment for orderId {} is {}. Ignoring cancel command.", orderId, existingPayment.get().status());
             return;
         }
 
         String targetIntentId = paymentIntentId != null ? paymentIntentId : existingPayment.get().paymentIntentId();
 
-        // External PSP Call OUTSIDE DB transaction
-        try {
-            log.info("Invoking PSP gateway to cancel payment intent: {}", targetIntentId);
-            paymentGateway.cancelIntent(targetIntentId);
-        } catch (Exception ex) {
-            log.error("Failed to cancel payment intent {} on PSP gateway. Proceeding with local saga compensation.", targetIntentId, ex);
-        }
+        // External PSP call OUTSIDE DB transaction. If Stripe refuses (already paid) or is down, it throws and nothing is persisted.
+        log.info("Invoking PSP gateway to cancel payment intent: {}", targetIntentId);
+        paymentGateway.cancelIntent(targetIntentId);
 
         // Persist DB state + Outbox Event in single transaction
         persistenceService.saveCancellationAndOutbox(

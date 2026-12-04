@@ -1,5 +1,6 @@
 package com.echcherqaoui.orderflow.inventory.service;
 
+import com.echcherqaoui.orderflow.inventory.dto.response.CatalogItemResponse;
 import com.echcherqaoui.orderflow.inventory.messaging.outbox.OutboxWriter;
 import com.echcherqaoui.orderflow.inventory.model.Item;
 import com.echcherqaoui.orderflow.inventory.model.ProcessedEvent;
@@ -8,6 +9,8 @@ import com.echcherqaoui.orderflow.inventory.repository.ProcessedEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -83,5 +86,11 @@ public class ItemService {
               itemName,
               quantity
         );
+    }
+
+    @Transactional(readOnly = true)
+    public Page<CatalogItemResponse> findAll(Pageable pageable) {
+        return itemRepository.findAll(pageable)
+              .map(CatalogItemResponse::fromEntity);
     }
 }

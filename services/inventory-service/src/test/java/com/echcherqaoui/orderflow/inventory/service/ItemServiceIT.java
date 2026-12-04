@@ -1,5 +1,6 @@
 package com.echcherqaoui.orderflow.inventory.service;
 
+import com.echcherqaoui.orderflow.inventory.dto.response.CatalogItemResponse;
 import com.echcherqaoui.orderflow.inventory.messaging.outbox.OutboxWriter;
 import com.echcherqaoui.orderflow.inventory.model.Item;
 import com.echcherqaoui.orderflow.inventory.repository.InventoryReservationRepository;
@@ -12,6 +13,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +25,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.verify;
 
 @SpringBootTest
@@ -141,6 +147,52 @@ class ItemServiceIT implements WithPostgres {
 
             assertThat(processedEventRepository.existsById(messageId)).isTrue();
             verify(outboxWriter).publishStockProvisionRejectedEvent(messageId.toString(), itemName, "PRICE_MISMATCH");
+        }
+    }
+
+    @Nested
+    @DisplayName("findAll integration tests")
+    class FindAllIntegrationTests {
+
+        @Test
+        @DisplayName("findAll returns paged and sorted items mapped to CatalogItemResponse")
+        void findAll_returnsPagedAndSortedItems() {
+            Item itemB = itemRepository.saveAndFlush(
+                  new Item()
+                        .setId(UUID.randomUUID())
+                        .setName("beta-item")
+                        .setPriceCents(2500L)
+                        .setTotalEarlyAccessUnits(20)
+                        .setRemainingUnits(15)
+            );
+            Item itemA = itemRepository.saveAndFlush(
+                  new Item()
+                        .setId(UUID.randomUUID())
+                        .setName("alpha-item")
+                        .setPriceCents(1500L)
+                        .setTotalEarlyAccessUnits(10)
+                        .setRemainingUnits(10)
+            );
+            itemRepository.saveAndFlush(
+                  new Item()
+                        .setId(UUID.randomUUID())
+                        .setName("gamma-item")
+                        .setPriceCents(3000L)
+                        .setTotalEarlyAccessUnits(30)
+                        .setRemainingUnits(25)
+            );
+
+            Pageable pageable = PageRequest.of(0, 2, Sort.by("name").ascending());
+            Page<CatalogItemResponse> page = itemService.findAll(pageable);
+
+            assertThat(page.getTotalElements()).isEqualTo(3);
+            assertThat(page.getTotalPages()).isEqualTo(2);
+            assertThat(page.getContent())
+                  .extracting(CatalogItemResponse::id, CatalogItemResponse::name, CatalogItemResponse::priceCents)
+                  .containsExactly(
+                        tuple(itemA.getId(), "alpha-item", 1500L),
+                        tuple(itemB.getId(), "beta-item", 2500L)
+                  );
         }
     }
 }
