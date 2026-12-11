@@ -117,7 +117,6 @@ class OrderServiceTest {
 
             then(orderSagaService).should().handleOrderReserved(generatedOrderId, request, reservationResult);
             then(emitterRegistry).should().remove(generatedOrderId);
-            then(mockSseEmitter).should().completeWithError(sagaException);
         }
 
         @Test

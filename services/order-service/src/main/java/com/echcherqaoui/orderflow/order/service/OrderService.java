@@ -6,9 +6,11 @@ import com.echcherqaoui.orderflow.order.exception.domain.CartAlreadyProcessedExc
 import com.echcherqaoui.orderflow.order.repository.OrderRepository;
 import com.echcherqaoui.orderflow.order.sse.SseEmitterRegistry;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.Map;
 import java.util.UUID;
 
 
@@ -35,11 +37,18 @@ public class OrderService {
         SseEmitter emitter = emitterRegistry.register(orderId);
 
         try {
-            orderSagaService.handleOrderReserved(orderId, request, reservation);
+            orderSagaService.handleOrderReserved(orderId, request, reservation);  // committed here
+            emitterRegistry.sendAndKeepOpen(
+                  orderId,
+                  Map.of("status", "ORDER_CREATED", "orderId", orderId)
+            );
+
             return emitter;
+        } catch (DataIntegrityViolationException e) {
+            emitterRegistry.remove(orderId);
+            throw new CartAlreadyProcessedException(request.cartId());
         } catch (Exception e) {
             emitterRegistry.remove(orderId);
-            emitter.completeWithError(e);
             throw e;
         }
     }
