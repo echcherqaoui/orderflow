@@ -24,7 +24,9 @@ public class OrderExpiryService {
     private final OutboxWriter outboxWriter;
 
     @Transactional
-    public int requestPaymentCancellations(Instant createdBefore, Instant retryBefore, int batchSize) {
+    public int requestPaymentCancellations(Instant createdBefore,
+                                           Instant retryBefore,
+                                           int batchSize) {
         List<Order> orders = orderRepository.findExpirableForUpdate(
               OrderStatus.PENDING,
               SagaStep.PAYMENT_SESSION_ACTIVE,
@@ -38,6 +40,7 @@ public class OrderExpiryService {
         for (Order order : orders) {
             order.setCancelRequestedAt(now)
                   .setCancellationReason(PAYMENT_TIMEOUT);
+
             // paymentIntentId is always set at PAYMENT_SESSION_ACTIVE
             outboxWriter.publishCancelPaymentCommand(
                   order.getId(),

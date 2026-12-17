@@ -12,6 +12,7 @@ import com.echcherqaoui.orderflow.order.events.PaymentRefundFailedOrderEvent;
 import com.echcherqaoui.orderflow.order.events.PaymentRefundedOrderEvent;
 import com.echcherqaoui.orderflow.order.events.ReservationExtendedOrderEvent;
 import com.echcherqaoui.orderflow.order.events.ReservationExtensionFailedOrderEvent;
+import com.echcherqaoui.orderflow.order.exception.domain.ItemsAlreadyClaimedException;
 import com.echcherqaoui.orderflow.order.exception.domain.ResourceNotFoundException;
 import com.echcherqaoui.orderflow.order.messaging.outbox.OutboxWriter;
 import com.echcherqaoui.orderflow.order.model.Order;
@@ -24,6 +25,7 @@ import com.echcherqaoui.orderflow.order.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -190,6 +192,7 @@ public class OrderSagaService {
 
         order.setStatus(CANCELLED)
               .setCurrentSagaStep(finalStep);
+        order.releaseItems();
         orderRepository.save(order);
 
         sagaStepLogger.logTransition(
@@ -227,10 +230,14 @@ public class OrderSagaService {
               .setCurrentSagaStep(INITIALIZING_PAYMENT)
               .setTotalAmountCents(totalPriceCents);
 
-        for (String itemId : reservation.reservedItemIds())
-            order.addItem(new OrderItem().setItemId(UUID.fromString(itemId)));
+        for (UUID itemId : reservation.reservedItemIds())
+            order.addItem(new OrderItem().setItemId(itemId));
 
-        orderRepository.save(order);
+        try {
+            orderRepository.saveAndFlush(order);   // saveAndFlush: the violation must surface here, not at commit
+        } catch (DataIntegrityViolationException e) {
+            throw new ItemsAlreadyClaimedException(request.itemIds());
+        }
 
         sagaStepLogger.logTransition(
               orderId,
@@ -456,7 +463,7 @@ public class OrderSagaService {
 
         order.setStatus(CANCELLED)
               .setCurrentSagaStep(REVERSED);
-
+        order.releaseItems();
         orderRepository.save(order);
 
         sagaStepLogger.logTransition(
@@ -489,7 +496,7 @@ public class OrderSagaService {
 
         order.setStatus(CANCELLED)
               .setCurrentSagaStep(REVERSED);
-
+        order.releaseItems();
         orderRepository.save(order);
 
         SagaStepLogger.StepLog from = timeout
@@ -532,7 +539,7 @@ public class OrderSagaService {
 
         order.setStatus(CANCELLED)
               .setCurrentSagaStep(REFUNDED);
-
+        order.releaseItems();
         orderRepository.save(order);
 
         sagaStepLogger.logTransition(
@@ -574,7 +581,7 @@ public class OrderSagaService {
         order.setStatus(OrderStatus.CANCELLED)
               .setCancellationReason(CancellationReason.REFUND_FAILED)
               .setCurrentSagaStep(SagaStep.MANUAL_INTERVENTION_REQUIRED);
-
+        order.releaseItems();
         orderRepository.save(order);
 
         sagaStepLogger.logTransition(
@@ -603,6 +610,7 @@ public class OrderSagaService {
 
         order.setStatus(OrderStatus.COMPLETED)
               .setCurrentSagaStep(SagaStep.COMPLETED);
+        order.ownItems();
         orderRepository.save(order);
 
         sagaStepLogger.logTransition(

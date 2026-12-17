@@ -34,6 +34,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -74,7 +75,7 @@ class OrderControllerTest {
 
     private final String validCartId = "cart-123";
     private final String validUserId = "user@example.com";
-    private final List<String> validItemIds = List.of("item-1", "item-2");
+    private final List<UUID> validItemIds = List.of(UUID.randomUUID(), UUID.randomUUID());
 
     @BeforeEach
     void setUp() {
@@ -142,15 +143,31 @@ class OrderControllerTest {
 
         private static Stream<Arguments> invalidRequestProvider() {
             return Stream.of(
-                  Arguments.of("blank cartId", new CreateOrderRequest("", "user@example.com", List.of("item-1"))),
-                  Arguments.of("null cartId", new CreateOrderRequest(null, "user@example.com", List.of("item-1"))),
-                  Arguments.of("blank userId", new CreateOrderRequest("cart-123", "", List.of("item-1"))),
-                  Arguments.of("invalid email structure for userId", new CreateOrderRequest("cart-123", "not-an-email", List.of("item-1"))),
-                  Arguments.of("null userId", new CreateOrderRequest("cart-123", null, List.of("item-1"))),
+                  Arguments.of("blank cartId", new CreateOrderRequest("", "user@example.com", List.of(UUID.randomUUID()))),
+                  Arguments.of("null cartId", new CreateOrderRequest(null, "user@example.com", List.of(UUID.randomUUID()))),
+                  Arguments.of("blank userId", new CreateOrderRequest("cart-123", "", List.of(UUID.randomUUID()))),
+                  Arguments.of("invalid email structure for userId", new CreateOrderRequest("cart-123", "not-an-email", List.of(UUID.randomUUID()))),
+                  Arguments.of("null userId", new CreateOrderRequest("cart-123", null, List.of(UUID.randomUUID()))),
                   Arguments.of("empty itemIds list", new CreateOrderRequest("cart-123", "user@example.com", List.of())),
                   Arguments.of("null itemIds list", new CreateOrderRequest("cart-123", "user@example.com", null)),
-                  Arguments.of("blank element inside itemIds list", new CreateOrderRequest("cart-123", "user@example.com", List.of("item-1", "   ")))
+                  // List.of rejects nulls, Arrays.asList does not
+                  Arguments.of("null element inside itemIds list", new CreateOrderRequest("cart-123", "user@example.com", Arrays.asList(UUID.randomUUID(), null)))
             );
+        }
+
+        @Test
+        @DisplayName("malformed UUID in itemIds fails deserialization and returns 400 Bad Request")
+        void createOrder_malformedItemId_returns400BadRequest() throws Exception {
+            String body = """
+                  {"cartId":"cart-123","userId":"user@example.com","itemIds":["not-a-uuid"]}
+                  """;
+
+            mockMvc.perform(post("/api/v1/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                  .andExpect(status().isBadRequest());
+
+            verifyNoInteractions(orderService);
         }
 
         @Test

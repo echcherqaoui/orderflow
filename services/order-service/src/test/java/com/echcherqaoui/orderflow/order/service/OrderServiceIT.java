@@ -97,13 +97,15 @@ class OrderServiceIT implements WithPostgres {
     @Test
     @DisplayName("happy path: reserves inventory, triggers saga reservation handling, persists order, and returns a live SseEmitter")
     void createOrder_success_persistsOrderAndReturnsEmitter() {
-        List<String> itemIds = List.of(UUID.randomUUID().toString(), UUID.randomUUID().toString());
+        List<UUID> itemIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+        List<String> wireIds = itemIds.stream().map(UUID::toString).toList();
         String cartId = UUID.randomUUID().toString();
 
         handler = (request, responseObserver) -> {
             assertThat(request.getCartId()).isEqualTo(cartId);
+            assertThat(request.getItemIdsList()).containsExactlyElementsOf(wireIds);
             responseObserver.onNext(ReserveInventoryResponse.newBuilder()
-                  .addAllReservedItemIds(itemIds)
+                  .addAllReservedItemIds(wireIds)
                   .setTotalPriceCents(4500L)
                   .build());
             responseObserver.onCompleted();
@@ -127,12 +129,13 @@ class OrderServiceIT implements WithPostgres {
     @Test
     @DisplayName("cartId already processed throws before touching inventory or persistence again")
     void createOrder_cartAlreadyProcessed_throwsOnSecondAttempt() {
-        List<String> itemIds = List.of(UUID.randomUUID().toString());
+        List<UUID> itemIds = List.of(UUID.randomUUID());
+        List<String> wireIds = itemIds.stream().map(UUID::toString).toList();
         String cartId = UUID.randomUUID().toString();
 
         handler = (request, responseObserver) -> {
             responseObserver.onNext(ReserveInventoryResponse.newBuilder()
-                  .addAllReservedItemIds(itemIds)
+                  .addAllReservedItemIds(wireIds)
                   .setTotalPriceCents(1000L)
                   .build());
             responseObserver.onCompleted();
@@ -160,7 +163,7 @@ class OrderServiceIT implements WithPostgres {
                     .asRuntimeException());
 
         CreateOrderRequest request = new CreateOrderRequest(cartId, "user@example.com",
-              List.of(UUID.randomUUID().toString()));
+              List.of(UUID.randomUUID()));
 
         assertThatThrownBy(() -> orderService.createOrder(request))
               .isInstanceOf(InsufficientStockException.class);
