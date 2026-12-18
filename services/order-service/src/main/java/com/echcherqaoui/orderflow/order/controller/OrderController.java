@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -60,5 +61,10 @@ public class OrderController {
     public List<SagaHistoryResponse> history(@PathVariable("id")  UUID id,
                                              @RequestHeader("X-User-Id") @Email String userId) {
         return orderQueryService.findTimeline(id, userId);
+    }
+
+    @GetMapping(value = "/{orderId}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter stream(@PathVariable("orderId") UUID orderId) {
+        return orderService.attach(orderId);
     }
 }

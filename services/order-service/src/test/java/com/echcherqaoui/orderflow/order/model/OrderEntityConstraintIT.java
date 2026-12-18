@@ -225,8 +225,8 @@ class OrderEntityConstraintIT implements WithPostgres {
         UUID nonExistentOrderId = UUID.randomUUID();
 
         Query query = entityManager.createNativeQuery("""
-            INSERT INTO order_items (id, order_id, item_id)
-            VALUES (gen_random_uuid(), :orderId, gen_random_uuid())
+            INSERT INTO order_items (id, order_id, item_id, user_id, claim_state)
+            VALUES (gen_random_uuid(), :orderId, gen_random_uuid(), 'user1', 'PENDING')
         """).setParameter("orderId", nonExistentOrderId);
 
         assertThatThrownBy(query::executeUpdate)

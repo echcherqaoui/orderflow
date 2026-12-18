@@ -146,7 +146,7 @@ class OrderSagaServiceIT implements WithPostgres {
             UUID orderId = UUID.randomUUID();
             String userId = "user@example.com";
             String cartId = UUID.randomUUID().toString();
-            List<String> reservedItemIds = List.of(UUID.randomUUID().toString(), UUID.randomUUID().toString());
+            List<UUID> reservedItemIds = List.of(UUID.randomUUID(), UUID.randomUUID());
             long totalPriceCents = 4998L;
 
             CreateOrderRequest request = new CreateOrderRequest(cartId, userId, reservedItemIds);
@@ -165,7 +165,7 @@ class OrderSagaServiceIT implements WithPostgres {
             assertThat(savedOrder.getCurrentSagaStep()).isEqualTo(SagaStep.INITIALIZING_PAYMENT);
             assertThat(savedOrder.getTotalAmountCents()).isEqualTo(totalPriceCents);
             assertThat(savedOrder.getItems())
-                  .extracting(item -> item.getItemId().toString())
+                  .extracting(item -> item.getItemId())
                   .containsExactlyInAnyOrderElementsOf(reservedItemIds);
 
             List<OrderSagaHistory> history = findSagaHistory(orderId);
@@ -185,7 +185,7 @@ class OrderSagaServiceIT implements WithPostgres {
                   .thenThrow(new SerializationException("Schema registry unavailable"));
 
             UUID orderId = UUID.randomUUID();
-            List<String> reservedItemIds = List.of(UUID.randomUUID().toString());
+            List<UUID> reservedItemIds = List.of(UUID.randomUUID());
             CreateOrderRequest request = new CreateOrderRequest(UUID.randomUUID().toString(), "user@example.com", reservedItemIds);
             InventoryServiceClient.ReservationResult reservation = new InventoryServiceClient.ReservationResult(reservedItemIds, 1500L);
 

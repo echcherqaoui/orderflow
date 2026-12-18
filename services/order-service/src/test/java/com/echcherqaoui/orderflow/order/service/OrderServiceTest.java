@@ -57,7 +57,7 @@ class OrderServiceTest {
     private CreateOrderRequest request;
     private InventoryServiceClient.ReservationResult reservationResult;
     private final String cartId = UUID.randomUUID().toString();
-    private final List<String> itemIds = List.of(UUID.randomUUID().toString(), UUID.randomUUID().toString());
+    private final List<UUID> itemIds = List.of(UUID.randomUUID(), UUID.randomUUID());
 
     @BeforeEach
     void setUp() {

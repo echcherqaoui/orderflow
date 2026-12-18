@@ -21,6 +21,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static com.echcherqaoui.orderflow.order.exception.code.OrderErrorCode.ITEM_NOT_FOUND;
@@ -44,7 +45,8 @@ class InventoryServiceGrpcClientTest {
     private ArgumentCaptor<ReserveInventoryRequest> requestCaptor;
 
     private final String cartId = "cart-123";
-    private final List<String> itemIds = List.of("item-1", "item-2");
+    private final List<UUID> itemIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+    private final List<String> wireIds = itemIds.stream().map(UUID::toString).toList();
 
     @BeforeEach
     void setUp() {
@@ -60,7 +62,7 @@ class InventoryServiceGrpcClientTest {
         @SuppressWarnings("ResultOfMethodCallIgnored")
         void reserveInventory_success_returnsReservationResult() {
             ReserveInventoryResponse response = ReserveInventoryResponse.newBuilder()
-                  .addAllReservedItemIds(itemIds)
+                  .addAllReservedItemIds(wireIds)
                   .setTotalPriceCents(4500L)
                   .build();
 
@@ -75,6 +77,23 @@ class InventoryServiceGrpcClientTest {
             // Verification calls trigger @CheckReturnValue warnings without @SuppressWarnings
             then(inventoryStub).should().withDeadlineAfter(3L, TimeUnit.SECONDS);
             then(inventoryStub).should().reserveInventory(requestCaptor.capture());
+
+            assertThat(requestCaptor.getValue().getCartId()).isEqualTo(cartId);
+            assertThat(requestCaptor.getValue().getItemIdsList()).containsExactlyElementsOf(wireIds);
+        }
+
+        @Test
+        @DisplayName("malformed UUID in the response is a contract violation and fails loudly")
+        void reserveInventory_malformedUuidInResponse_failsLoudly() {
+            ReserveInventoryResponse response = ReserveInventoryResponse.newBuilder()
+                  .addReservedItemIds("not-a-uuid")
+                  .setTotalPriceCents(1L)
+                  .build();
+
+            given(inventoryStub.reserveInventory(any(ReserveInventoryRequest.class))).willReturn(response);
+
+            assertThatThrownBy(() -> inventoryServiceClient.reserveInventory(cartId, itemIds))
+                  .isInstanceOf(IllegalArgumentException.class); // adjust if you wrap it
         }
 
         @Test

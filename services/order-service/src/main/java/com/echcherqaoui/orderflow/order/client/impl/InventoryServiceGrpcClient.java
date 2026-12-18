@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static com.echcherqaoui.orderflow.order.exception.code.OrderErrorCode.ITEM_NOT_FOUND;
@@ -48,18 +49,21 @@ public class InventoryServiceGrpcClient implements InventoryServiceClient {
 
     @CircuitBreaker(name = "inventory", fallbackMethod = "reserveFallback")
     @Override
-    public ReservationResult reserveInventory(String cartId, List<String> itemIds) {
+    public ReservationResult reserveInventory(String cartId, List<UUID> itemIds) {
         ReserveInventoryRequest request = ReserveInventoryRequest.newBuilder()
               .setCartId(cartId)
-              .addAllItemIds(itemIds)
+              .addAllItemIds(itemIds.stream().map(UUID::toString).toList())
               .build();
 
         try {
             ReserveInventoryResponse response = inventoryStub
                   .withDeadlineAfter(DEADLINE_SECONDS, TimeUnit.SECONDS)
                   .reserveInventory(request);
+            List<UUID> reservedItems = response.getReservedItemIdsList().stream()
+                  .map(UUID::fromString)
+                  .toList();
 
-            return new ReservationResult(response.getReservedItemIdsList(), response.getTotalPriceCents());
+            return new ReservationResult(reservedItems, response.getTotalPriceCents());
         } catch (StatusRuntimeException e) {
             Status.Code code = e.getStatus().getCode();
 

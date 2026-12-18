@@ -18,7 +18,6 @@ import lombok.Setter;
 import lombok.experimental.Accessors;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.jspecify.annotations.NonNull;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -100,8 +99,17 @@ public class Order {
     // Set when the expiry scheduler asked payment-service to cancel; throttles re-requests.
     private Instant cancelRequestedAt;
 
-    public void addItem(@NonNull OrderItem item) {
+    public void addItem(@lombok.NonNull OrderItem item) {
         item.setOrder(this);
+        item.setUserId(this.userId);   // denormalized for the active-claim unique index
         items.add(item);
+    }
+
+    public void ownItems() {
+        items.forEach(OrderItem::markOwned);
+    }
+
+    public void releaseItems() {
+        items.forEach(OrderItem::release);
     }
 }

@@ -62,9 +62,10 @@ class InventoryServiceGrpcClientIT {
     }
 
     @Test
-    @DisplayName("successful reservation returns reservedItemIds and totalPriceCents from the response")
+    @DisplayName("successful reservation returns reservedItemIds (as UUID) and totalPriceCents from the response")
     void reserveInventory_success_returnsReservationResult() throws IOException {
-        List<String> itemIds = List.of(UUID.randomUUID().toString(), UUID.randomUUID().toString());
+        List<UUID> itemIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+        List<String> wireIds = itemIds.stream().map(UUID::toString).toList();
         String cartId = UUID.randomUUID().toString();
         AtomicReference<ReserveInventoryRequest> capturedRequest = new AtomicReference<>();
 
@@ -74,7 +75,7 @@ class InventoryServiceGrpcClientIT {
                                          StreamObserver<ReserveInventoryResponse> responseObserver) {
                 capturedRequest.set(request);
                 responseObserver.onNext(ReserveInventoryResponse.newBuilder()
-                      .addAllReservedItemIds(itemIds)
+                      .addAllReservedItemIds(wireIds)
                       .setTotalPriceCents(2599L)
                       .build());
                 responseObserver.onCompleted();
@@ -85,10 +86,32 @@ class InventoryServiceGrpcClientIT {
 
         assertThat(capturedRequest.get()).isNotNull();
         assertThat(capturedRequest.get().getCartId()).isEqualTo(cartId);
-        assertThat(capturedRequest.get().getItemIdsList()).containsExactlyElementsOf(itemIds);
+        assertThat(capturedRequest.get().getItemIdsList()).containsExactlyElementsOf(wireIds); // wire stays String
 
-        assertThat(result.reservedItemIds()).containsExactlyElementsOf(itemIds);
+        assertThat(result.reservedItemIds()).containsExactlyElementsOf(itemIds);               // domain is UUID
         assertThat(result.totalPriceCents()).isEqualTo(2599L);
+    }
+
+    @Test
+    @DisplayName("malformed UUID in the response is a contract violation and fails loudly")
+    void reserveInventory_malformedUuidInResponse_failsLoudly() throws IOException {
+        InventoryServiceGrpcClient client = buildClient(new InventoryServiceGrpc.InventoryServiceImplBase() {
+            @Override
+            public void reserveInventory(ReserveInventoryRequest request,
+                                         StreamObserver<ReserveInventoryResponse> responseObserver) {
+                responseObserver.onNext(ReserveInventoryResponse.newBuilder()
+                      .addReservedItemIds("not-a-uuid")
+                      .setTotalPriceCents(1L)
+                      .build());
+                responseObserver.onCompleted();
+            }
+        });
+
+        String cartId = UUID.randomUUID().toString();
+        List<UUID> itemIds = List.of(UUID.randomUUID());
+
+        assertThatThrownBy(() -> client.reserveInventory(cartId, itemIds))
+              .isInstanceOf(IllegalArgumentException.class); // adjust if you wrap it
     }
 
     @Test
@@ -105,7 +128,7 @@ class InventoryServiceGrpcClientIT {
         });
 
         String cartId = UUID.randomUUID().toString();
-        List<String> itemIds = List.of(UUID.randomUUID().toString());
+        List<UUID> itemIds = List.of(UUID.randomUUID());
 
         assertThatThrownBy(() -> client.reserveInventory(cartId, itemIds))
               .isInstanceOf(InsufficientStockException.class)
@@ -126,7 +149,7 @@ class InventoryServiceGrpcClientIT {
         });
 
         String cartId = UUID.randomUUID().toString();
-        List<String> itemIds = List.of(UUID.randomUUID().toString());
+        List<UUID> itemIds = List.of(UUID.randomUUID());
 
         assertThatThrownBy(() -> client.reserveInventory(cartId, itemIds))
               .isInstanceOf(ResourceNotFoundException.class)
@@ -148,7 +171,7 @@ class InventoryServiceGrpcClientIT {
             }
         });
 
-        List<String> itemIds = List.of(UUID.randomUUID().toString());
+        List<UUID> itemIds = List.of(UUID.randomUUID());
 
         assertThatThrownBy(() -> client.reserveInventory("", itemIds))
               .isInstanceOf(IllegalArgumentException.class)
@@ -169,7 +192,7 @@ class InventoryServiceGrpcClientIT {
         });
 
         String cartId = UUID.randomUUID().toString();
-        List<String> itemIds = List.of(UUID.randomUUID().toString());
+        List<UUID> itemIds = List.of(UUID.randomUUID());
 
         assertThatThrownBy(() -> client.reserveInventory(cartId, itemIds))
               .isInstanceOf(DownstreamDependencyException.class)
@@ -193,7 +216,7 @@ class InventoryServiceGrpcClientIT {
         });
 
         String cartId = UUID.randomUUID().toString();
-        List<String> itemIds = List.of(UUID.randomUUID().toString());
+        List<UUID> itemIds = List.of(UUID.randomUUID());
 
         assertThatThrownBy(() -> client.reserveInventory(cartId, itemIds))
               .isInstanceOf(DownstreamDependencyException.class)

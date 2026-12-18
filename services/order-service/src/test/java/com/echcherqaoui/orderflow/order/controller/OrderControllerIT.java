@@ -18,6 +18,7 @@ import io.grpc.Server;
 import io.grpc.Status;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
+import jakarta.persistence.EntityManager;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -32,6 +33,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.util.List;
@@ -94,12 +96,22 @@ class OrderControllerIT implements WithPostgres {
     @Autowired
     private OrderSagaHistoryRepository orderSagaHistoryRepository;
 
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
+
     private String userEmail;
 
     @BeforeEach
     void setUp() {
-        orderSagaHistoryRepository.deleteAllInBatch();
-        orderRepository.deleteAllInBatch();
+        // Child tables first: deleteAllInBatch on orders alone can leave order_items behind or violate the FK
+        transactionTemplate.executeWithoutResult(status -> {
+            entityManager.createNativeQuery("DELETE FROM order_saga_history").executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM order_items").executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM orders").executeUpdate();
+        });
         userEmail = "user-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
     }
 
@@ -126,18 +138,19 @@ class OrderControllerIT implements WithPostgres {
     @Test
     @DisplayName("valid request returns 200 OK with text/event-stream content type")
     void createOrder_validRequest_returns200OkWithEventStream() throws Exception {
-        List<String> itemIds = List.of(UUID.randomUUID().toString());
+        List<UUID> itemIds = List.of(UUID.randomUUID());
+        List<String> wireIds = itemIds.stream().map(UUID::toString).toList();
         String cartId = UUID.randomUUID().toString();
 
         handler = (req, responseObserver) -> {
             responseObserver.onNext(ReserveInventoryResponse.newBuilder()
-                  .addAllReservedItemIds(itemIds)
+                  .addAllReservedItemIds(wireIds)
                   .setTotalPriceCents(1999L)
                   .build());
             responseObserver.onCompleted();
         };
 
-        CreateOrderRequest request = new CreateOrderRequest(cartId, "user@example.com", itemIds);
+        CreateOrderRequest request = new CreateOrderRequest(cartId, userEmail, itemIds);
 
         mockMvc.perform(post("/api/v1/orders")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -151,7 +164,7 @@ class OrderControllerIT implements WithPostgres {
     @DisplayName("blank cartId fails DTO validation, returns 400 with validation errors")
     void createOrder_blankCartId_returns400WithValidationErrors() throws Exception {
         CreateOrderRequest invalidRequest =
-              new CreateOrderRequest("", "user@example.com", List.of(UUID.randomUUID().toString()));
+              new CreateOrderRequest("", userEmail, List.of(UUID.randomUUID()));
 
         mockMvc.perform(post("/api/v1/orders")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -162,20 +175,34 @@ class OrderControllerIT implements WithPostgres {
     }
 
     @Test
+    @DisplayName("malformed item ID in the request body returns 400 before reaching the service")
+    void createOrder_malformedItemId_returns400() throws Exception {
+        String body = """
+              {"cartId":"%s","userId":"%s","itemIds":["not-a-uuid"]}
+              """.formatted(UUID.randomUUID(), userEmail);
+
+        mockMvc.perform(post("/api/v1/orders")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(body))
+              .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("cartId already processed returns 409 with CART_409 error code")
     void createOrder_cartAlreadyProcessed_returns409() throws Exception {
-        List<String> itemIds = List.of(UUID.randomUUID().toString());
+        List<UUID> itemIds = List.of(UUID.randomUUID());
+        List<String> wireIds = itemIds.stream().map(UUID::toString).toList();
         String cartId = UUID.randomUUID().toString();
 
         handler = (req, responseObserver) -> {
             responseObserver.onNext(ReserveInventoryResponse.newBuilder()
-                  .addAllReservedItemIds(itemIds)
+                  .addAllReservedItemIds(wireIds)
                   .setTotalPriceCents(1500L)
                   .build());
             responseObserver.onCompleted();
         };
 
-        CreateOrderRequest request = new CreateOrderRequest(cartId, "user@example.com", itemIds);
+        CreateOrderRequest request = new CreateOrderRequest(cartId, userEmail, itemIds);
 
         mockMvc.perform(post("/api/v1/orders")
               .contentType(MediaType.APPLICATION_JSON)
@@ -200,8 +227,8 @@ class OrderControllerIT implements WithPostgres {
                     .withDescription("Out of stock")
                     .asRuntimeException());
 
-        CreateOrderRequest request = new CreateOrderRequest(cartId, "user@example.com",
-              List.of(UUID.randomUUID().toString()));
+        CreateOrderRequest request = new CreateOrderRequest(cartId, userEmail,
+              List.of(UUID.randomUUID()));
 
         mockMvc.perform(post("/api/v1/orders")
                     .contentType(MediaType.APPLICATION_JSON)

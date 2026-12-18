@@ -5,5 +5,9 @@ public enum OrderStatus {
     CANCELLING,
     CANCELLED,
     FAILED,
-    COMPLETED
+    COMPLETED;
+
+    public boolean isTerminal() {
+        return this == CANCELLED || this == FAILED || this == COMPLETED;
+    }
 }

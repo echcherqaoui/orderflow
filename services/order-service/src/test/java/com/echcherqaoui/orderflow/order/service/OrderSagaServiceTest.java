@@ -16,6 +16,7 @@ import com.echcherqaoui.orderflow.order.messaging.outbox.OutboxWriter;
 import com.echcherqaoui.orderflow.order.model.Order;
 import com.echcherqaoui.orderflow.order.model.OrderItem;
 import com.echcherqaoui.orderflow.order.model.enums.CancellationReason;
+import com.echcherqaoui.orderflow.order.model.enums.ClaimState;
 import com.echcherqaoui.orderflow.order.model.enums.CompensationOutcome;
 import com.echcherqaoui.orderflow.order.model.enums.OrderStatus;
 import com.echcherqaoui.orderflow.order.model.enums.SagaStep;
@@ -73,9 +74,9 @@ class OrderSagaServiceTest {
     private final UUID orderId = UUID.randomUUID();
     private final String cartId = UUID.randomUUID().toString();
     private final String userId = "user-789";
-    private final String item1IdStr = UUID.randomUUID().toString();
-    private final String item2IdStr = UUID.randomUUID().toString();
-    private final List<String> reservedItemIds = List.of(item1IdStr, item2IdStr);
+    private final UUID item1IdStr = UUID.randomUUID();
+    private final UUID item2IdStr = UUID.randomUUID();
+    private final List<UUID> reservedItemIds = List.of(item1IdStr, item2IdStr);
     private final long totalPriceCents = 12500L;
     private final String triggerEventId = UUID.randomUUID().toString();
     private final String clientSecret = "secret_12345";
@@ -148,12 +149,12 @@ class OrderSagaServiceTest {
         @Test
         @DisplayName("successful invocation maps entity, sets step INITIALIZING_PAYMENT, logs saga transition, and publishes outbox command")
         void handleOrderReserved_success_persistsOrderLogsSagaAndPublishesOutbox() {
-            given(orderRepository.save(any(Order.class)))
+            given(orderRepository.saveAndFlush(any(Order.class)))
                   .willAnswer(invocation -> invocation.getArgument(0));
 
             orderSagaService.handleOrderReserved(orderId, request, reservation);
 
-            then(orderRepository).should().save(orderCaptor.capture());
+            then(orderRepository).should().saveAndFlush(orderCaptor.capture());
             Order savedOrder = orderCaptor.getValue();
 
             assertThat(savedOrder).isNotNull();
@@ -166,7 +167,13 @@ class OrderSagaServiceTest {
             assertThat(savedOrder.getItems())
                   .hasSize(2)
                   .extracting(OrderItem::getItemId)
-                  .containsExactlyInAnyOrder(UUID.fromString(item1IdStr), UUID.fromString(item2IdStr));
+                  .containsExactlyInAnyOrder(item1IdStr, item2IdStr);
+
+            // new: every line carries the buyer and starts as a pending claim
+            assertThat(savedOrder.getItems()).allSatisfy(item -> {
+                assertThat(item.getUserId()).isEqualTo(userId);
+                assertThat(item.getClaimState()).isEqualTo(ClaimState.PENDING);
+            });
 
             verifyTransition(SagaStep.INVENTORY_RESERVED, SagaStepStatus.COMPLETED, SagaStep.INITIALIZING_PAYMENT, SagaStepStatus.STARTED, null, null);
             then(outboxWriter).should().publishChargePaymentCommand(orderId, userId, totalPriceCents);

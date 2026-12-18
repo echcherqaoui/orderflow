@@ -26,6 +26,9 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
     boolean existsByIdAndUserId(UUID id, String userId);
 
+    @EntityGraph(attributePaths = "items")
+    Optional<Order> findWithItemsById(UUID orderId);
+
     @Query("""
         SELECT o.id AS id,
               o.status AS status,
