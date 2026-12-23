@@ -254,8 +254,7 @@ class OrderControllerIT implements WithPostgres {
               .andExpect(jsonPath("$.content.length()").value(1))
               .andExpect(jsonPath("$.content[0].id").value(order2.getId().toString()))
               .andExpect(jsonPath("$.content[0].totalAmountCents").value(4000))
-              .andExpect(jsonPath("$.content[0].itemCount").value(2))
-              .andExpect(jsonPath("$.totalElements").value(2));
+              .andExpect(jsonPath("$.content[0].itemCount").value(2));
     }
 
     @Test

@@ -26,6 +26,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -190,15 +191,19 @@ class OrderControllerTest {
 
         @Test
         @DisplayName("direct method invocation delegates userId and pageable to OrderQueryService")
-        void getMyOrders_directInvocation_returnsPageFromService() {
+        void getMyOrders_directInvocation_returnsPagedModelFromService() {
             Pageable pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt"));
-            @SuppressWarnings("unchecked")
-            Page<OrderSummaryResponse> expectedPage = mock(Page.class);
+            OrderSummaryResponse summary = mock(OrderSummaryResponse.class); // or a real instance
+            Page<OrderSummaryResponse> expectedPage = new PageImpl<>(List.of(summary), pageable, 1);
             given(orderQueryService.findByUser(validUserId, pageable)).willReturn(expectedPage);
 
-            Page<OrderSummaryResponse> result = orderController.getMyOrders(validUserId, pageable);
+            PagedModel<OrderSummaryResponse> result = orderController.getMyOrders(validUserId, pageable);
 
-            assertThat(result).isSameAs(expectedPage);
+            assertThat(result.getContent()).containsExactly(summary);
+            assertThat(result.getMetadata()).isNotNull();
+            assertThat(result.getMetadata().totalElements()).isEqualTo(1);
+            assertThat(result.getMetadata().size()).isEqualTo(20);
+            assertThat(result.getMetadata().number()).isZero();
             then(orderQueryService).should().findByUser(validUserId, pageable);
         }
 
