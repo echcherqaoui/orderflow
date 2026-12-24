@@ -9,11 +9,12 @@ import com.echcherqaoui.orderflow.order.service.OrderService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,6 +34,7 @@ import static org.springframework.http.MediaType.TEXT_EVENT_STREAM_VALUE;
 @RestController
 @RequestMapping("${api.base-path}/orders")
 @RequiredArgsConstructor
+@Validated
 public class OrderController {
 
     private final OrderService orderService;
@@ -46,14 +48,15 @@ public class OrderController {
     }
 
     @GetMapping
-    public Page<OrderSummaryResponse> getMyOrders(@RequestHeader("X-User-Id") @Email String userId,
-                                                  @PageableDefault(size = 20, sort = "createdAt", direction = DESC) Pageable pageable) {
-        return orderQueryService.findByUser(userId, pageable);
+    public PagedModel<OrderSummaryResponse> getMyOrders(@RequestHeader("X-User-Id") @Email String userId,
+                                                        @PageableDefault(size = 20, sort = "createdAt", direction = DESC) Pageable pageable) {
+        return new PagedModel<>(orderQueryService.findByUser(userId, pageable));
     }
 
     @GetMapping("/{id}")
     public OrderDetailResponse get(@PathVariable("id") UUID id,
-                                   @RequestHeader("X-User-Id") @Email String userId) {
+                                   @RequestHeader("X-User-Id")
+                                   @Email String userId) {
         return orderQueryService.findByIdAndUser(id, userId);
     }
 

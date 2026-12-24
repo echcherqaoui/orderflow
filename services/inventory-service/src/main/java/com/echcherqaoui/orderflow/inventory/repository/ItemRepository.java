@@ -1,5 +1,6 @@
 package com.echcherqaoui.orderflow.inventory.repository;
 
+import com.echcherqaoui.orderflow.inventory.dto.response.OrderItemDto;
 import com.echcherqaoui.orderflow.inventory.model.Item;
 import com.echcherqaoui.orderflow.inventory.projection.ItemSummaryDto;
 import jakarta.persistence.LockModeType;
@@ -9,6 +10,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -44,4 +47,13 @@ public interface ItemRepository extends JpaRepository<Item, UUID>, ItemRepositor
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("FROM Item i WHERE i.id = :id")
     Optional<Item> findByIdForUpdate(@Param("id") UUID id);
+
+    @Query("""
+        SELECT i.id AS id,
+              i.name AS name,
+              i.priceCents AS priceCents
+        FROM Item i
+        WHERE i.id IN :ids
+    """)
+    List<OrderItemDto> findSummariesByIds(@Param("ids") Collection<UUID> ids);
 }

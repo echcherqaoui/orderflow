@@ -1,6 +1,7 @@
 package com.echcherqaoui.orderflow.inventory.service;
 
 import com.echcherqaoui.orderflow.inventory.dto.response.CatalogItemResponse;
+import com.echcherqaoui.orderflow.inventory.dto.response.OrderItemDto;
 import com.echcherqaoui.orderflow.inventory.messaging.outbox.OutboxWriter;
 import com.echcherqaoui.orderflow.inventory.model.Item;
 import com.echcherqaoui.orderflow.inventory.model.ProcessedEvent;
@@ -15,7 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -92,5 +95,10 @@ public class ItemService {
     public Page<CatalogItemResponse> findAll(Pageable pageable) {
         return itemRepository.findAll(pageable)
               .map(CatalogItemResponse::fromEntity);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderItemDto> findByIds(Set<UUID> ids) {
+        return itemRepository.findSummariesByIds(ids);
     }
 }
